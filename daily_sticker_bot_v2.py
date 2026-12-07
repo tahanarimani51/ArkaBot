@@ -1,22 +1,3 @@
-"""
-Daily sticker bot for the Arka Tejarat Irik channel.
-
-Every day it sends:
-  1) one Basmalah sticker (alternating between the two picked ones)
-  2) the calendar sticker matching today's date (skipped on Fridays / missing days)
-
-Setup:
-  pip install requests tzdata
-  set BOT_TOKEN=...             (from BotFather)
-  set CHANNEL=@arkatejaratayrik (bot must be channel admin)
-  set TEST_CHAT=123456789       (optional, your own numeric id, for --test)
-
-Run once a day (e.g. 07:59) with Windows Task Scheduler:
-  python daily_sticker_bot_v2.py
-
-Preview next 7 days privately, nothing goes to the channel:
-  python daily_sticker_bot_v2.py --test 7
-"""
 import os
 import sys
 import time
@@ -25,18 +6,13 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-# ----------------- settings -----------------
 BASMALAH_SET = "NameOfGad"
-# Pack positions 1, 2, 4, 12, 13, 14, 17, 28 (counted from top-left), written 0-based.
-# One is sent per day, cycling through them in this order.
-BASMALAH_PICKS = [0, 1, 3, 11, 12, 13, 16, 27]
+BASMALAH_PICKS = [0, 1, 2, 10, 12, 13, 16, 21, 23, 24, 25, 27, 28, 30, 32, 33, 36, 37, 39, 40, 42, 43, 45, 48, 51, 53, 55, 57, 60, 63, 69, 72, 77, 97, 102, 103, 104, 113, 116, 117]
 
 CALENDAR_SET = "arkatejaratpaiiz"
-CALENDAR_FIRST_DAY = date(2026, 11, 26)   # Thu 5 Azar 1405 = first sticker
-CALENDAR_MISSING = {date(2026, 11, 30)}   # days that have no sticker in the pack (Mon 9 Azar)
-SKIP_FRIDAYS = True                        # pack has no Friday stickers
-CALENDAR_LAST_DAY = date(2026, 12, 30)    # Wed 9 Dey 1405 = last sticker
-# --------------------------------------------
+CALENDAR_FIRST_DAY = date(2026, 11, 26)
+CALENDAR_MISSING = {date(2026, 11, 30)}
+CALENDAR_LAST_DAY = date(2026, 12, 30)
 
 TOKEN = os.environ["BOT_TOKEN"]
 CHANNEL = os.environ["CHANNEL"]
@@ -68,15 +44,12 @@ def is_friday(d):
 def has_calendar_sticker(d):
     if d < CALENDAR_FIRST_DAY or d > CALENDAR_LAST_DAY:
         return False
-    if d in CALENDAR_MISSING:
-        return False
-    if SKIP_FRIDAYS and is_friday(d):
+    if d in CALENDAR_MISSING or is_friday(d):
         return False
     return True
 
 
 def calendar_index(d):
-    """Position of day d in the calendar pack (sequential, skipping Fridays/missing days)."""
     idx = 0
     cur = CALENDAR_FIRST_DAY
     while cur < d:
@@ -92,26 +65,27 @@ def stickers_for_day(d, basmalah, calendar):
         print(f"{d} is Friday: nothing to send")
         return out
     pick = BASMALAH_PICKS[(d - CALENDAR_FIRST_DAY).days % len(BASMALAH_PICKS)]
-    out.append(("basmalah", basmalah[pick]["file_id"]))
+    if pick < len(basmalah):
+        out.append(("basmalah", basmalah[pick]["file_id"]))
+    else:
+        print(f"WARNING: basmalah pack has no sticker #{pick + 1}")
     if has_calendar_sticker(d):
         i = calendar_index(d)
         if i < len(calendar):
             out.append((f"calendar #{i}", calendar[i]["file_id"]))
         else:
             print(f"WARNING: calendar pack has no sticker #{i} for {d}")
-    else:
-        print(f"No calendar sticker for {d} (Friday / missing / out of range)")
     return out
 
 
 def main():
     basmalah = get_set(BASMALAH_SET)
     calendar = get_set(CALENDAR_SET)
-    print(f"Basmalah pack: {len(basmalah)} stickers, calendar pack: {len(calendar)} stickers")
+    print(f"Basmalah pack: {len(basmalah)}, calendar pack: {len(calendar)}")
 
     if len(sys.argv) >= 2 and sys.argv[1] == "--test":
         if not TEST_CHAT:
-            sys.exit("Set TEST_CHAT to your own chat id first.")
+            sys.exit("Set TEST_CHAT first.")
         days = int(sys.argv[2]) if len(sys.argv) > 2 else 7
         start = datetime.now(TZ).date()
         for n in range(days):
