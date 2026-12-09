@@ -6,25 +6,45 @@ from zoneinfo import ZoneInfo
 
 import requests
 
+# ---------------- Basmalah pack ----------------
 BASMALAH_SET = "NameOfGad"
 BASMALAH_PICKS = [0, 1, 2, 10, 12, 13, 16, 21, 23, 24, 25, 27, 28, 30, 32, 33, 36, 37, 39, 40, 42, 43, 45, 48, 51, 53, 55, 57, 60, 63, 69, 72, 77, 97, 102, 103, 104, 113, 116, 117]
+# Day 0 of the basmalah rotation. Keep it fixed so the order never shifts when packs change.
+BASMALAH_ANCHOR = date(2026, 11, 26)
 
-CALENDAR_SET = "arkatejaratpaiiz"
-CALENDAR_FIRST_DAY = date(2026, 11, 26)
-CALENDAR_MISSING = {date(2026, 11, 30)}
-CALENDAR_LAST_DAY = date(2026, 12, 30)
+# ---------------- Calendar packs (one per season/month, in date order) ----------------
+# Stickers inside a pack must be in date order, one per day, with Fridays left out.
+# "missing" = extra days that have no sticker in that pack.
+CALENDARS = [
+    {   # autumn pack: 5 Azar 1405 -> 30 Azar 1405 (Yalda night)
+        "set": "arkatejaratpaiiz",
+        "first": date(2026, 11, 26),
+        "last": date(2026, 12, 21),
+        "missing": {date(2026, 11, 30)},
+    },
+    {   # winter pack: 1 Dey 1405 -> 30 Dey 1405 (created by create_sticker_pack.py)
+        "set": "arkatejaratdey_by_ArkaEsfbot",
+        "first": date(2026, 12, 22),
+        "last": date(2027, 1, 20),
+        "missing": set(),
+    },
+]
 
-TOKEN = os.environ["BOT_TOKEN"]
-CHANNEL = os.environ["CHANNEL"]
+TOKEN = os.environ.get("BOT_TOKEN", "")
+CHANNEL = os.environ.get("CHANNEL", "")
 TEST_CHAT = os.environ.get("TEST_CHAT")
 API = f"https://api.telegram.org/bot{TOKEN}"
 TZ = ZoneInfo("Asia/Tehran")
 
+_cache = {}
+
 
 def get_set(name):
-    r = requests.get(f"{API}/getStickerSet", params={"name": name}, timeout=30)
-    r.raise_for_status()
-    return r.json()["result"]["stickers"]
+    if name not in _cache:
+        r = requests.get(f"{API}/getStickerSet", params={"name": name}, timeout=30)
+        r.raise_for_status()
+        _cache[name] = r.json()["result"]["stickers"]
+    return _cache[name]
 
 
 def send_sticker(chat, file_id):
@@ -41,48 +61,60 @@ def is_friday(d):
     return d.weekday() == 4
 
 
+def pack_for(d):
+    """The calendar pack that covers day d, or None."""
+    for p in CALENDARS:
+        if p["first"] <= d <= p["last"]:
+            return p
+    return None
+
+
 def has_calendar_sticker(d):
-    if d < CALENDAR_FIRST_DAY or d > CALENDAR_LAST_DAY:
-        return False
-    if d in CALENDAR_MISSING or is_friday(d):
-        return False
-    return True
+    p = pack_for(d)
+    return bool(p) and not is_friday(d) and d not in p["missing"]
 
 
-def calendar_index(d):
+def calendar_index(p, d):
+    """Position of day d inside its pack (days in order, skipping Fridays and missing days)."""
     idx = 0
-    cur = CALENDAR_FIRST_DAY
+    cur = p["first"]
     while cur < d:
-        if has_calendar_sticker(cur):
+        if not is_friday(cur) and cur not in p["missing"]:
             idx += 1
         cur += timedelta(days=1)
     return idx
 
 
-def stickers_for_day(d, basmalah, calendar):
+def stickers_for_day(d):
+    """List of (label, file_id). Raises only if a pack cannot be loaded."""
     out = []
     if is_friday(d):
         print(f"{d} is Friday: nothing to send")
         return out
-    pick = BASMALAH_PICKS[(d - CALENDAR_FIRST_DAY).days % len(BASMALAH_PICKS)]
+    basmalah = get_set(BASMALAH_SET)
+    pick = BASMALAH_PICKS[(d - BASMALAH_ANCHOR).days % len(BASMALAH_PICKS)]
     if pick < len(basmalah):
         out.append(("basmalah", basmalah[pick]["file_id"]))
     else:
         print(f"WARNING: basmalah pack has no sticker #{pick + 1}")
     if has_calendar_sticker(d):
-        i = calendar_index(d)
-        if i < len(calendar):
-            out.append((f"calendar #{i}", calendar[i]["file_id"]))
-        else:
-            print(f"WARNING: calendar pack has no sticker #{i} for {d}")
+        p = pack_for(d)
+        i = calendar_index(p, d)
+        try:
+            cal = get_set(p["set"])
+            if i < len(cal):
+                out.append((f"calendar {p['set']} #{i}", cal[i]["file_id"]))
+            else:
+                print(f"WARNING: pack {p['set']} has no sticker #{i} for {d}")
+        except Exception as e:
+            print(f"ERROR: cannot load calendar pack {p['set']} for {d}: {e}")
+            out.append(("calendar-error", None))
+    else:
+        print(f"No calendar sticker for {d} (Friday / missing / no pack)")
     return out
 
 
 def main():
-    basmalah = get_set(BASMALAH_SET)
-    calendar = get_set(CALENDAR_SET)
-    print(f"Basmalah pack: {len(basmalah)}, calendar pack: {len(calendar)}")
-
     if len(sys.argv) >= 2 and sys.argv[1] == "--test":
         if not TEST_CHAT:
             sys.exit("Set TEST_CHAT first.")
@@ -91,16 +123,23 @@ def main():
         for n in range(days):
             d = start + timedelta(days=n)
             send_text(TEST_CHAT, f"{d.isoformat()} ({d.strftime('%A')})")
-            for _, fid in stickers_for_day(d, basmalah, calendar):
-                send_sticker(TEST_CHAT, fid)
-                time.sleep(0.5)
+            for label, fid in stickers_for_day(d):
+                if fid:
+                    send_sticker(TEST_CHAT, fid)
+                    time.sleep(0.5)
         return
 
     today = datetime.now(TZ).date()
-    for label, fid in stickers_for_day(today, basmalah, calendar):
+    failed = False
+    for label, fid in stickers_for_day(today):
+        if fid is None:
+            failed = True
+            continue
         send_sticker(CHANNEL, fid)
         print(f"Sent {label} for {today}")
         time.sleep(1)
+    if failed:
+        sys.exit(1)  # basmalah was sent; the red X on GitHub tells you the calendar pack is missing
 
 
 if __name__ == "__main__":

@@ -1,0 +1,22 @@
+name: Create Dey sticker pack (one time)
+
+on:
+  workflow_dispatch:
+    inputs:
+      owner_id:
+        description: "Numeric Telegram id of the pack owner (press Start on the bot first)"
+        default: "7278681195"
+
+jobs:
+  create:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install requests
+      - run: python create_sticker_pack.py
+        env:
+          BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
+          OWNER_ID: ${{ github.event.inputs.owner_id }}
