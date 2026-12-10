@@ -36,6 +36,8 @@ TEST_CHAT = os.environ.get("TEST_CHAT")
 API = f"https://api.telegram.org/bot{TOKEN}"
 TZ = ZoneInfo("Asia/Tehran")
 
+MARKER = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".last_sent")
+
 _cache = {}
 
 
@@ -130,6 +132,11 @@ def main():
         return
 
     today = datetime.now(TZ).date()
+    scheduled = os.environ.get("SCHEDULED") == "1"
+    if scheduled and os.path.exists(MARKER):
+        if open(MARKER).read().strip() == today.isoformat():
+            print(f"Already sent for {today}, nothing to do")
+            return
     failed = False
     for label, fid in stickers_for_day(today):
         if fid is None:
@@ -138,6 +145,9 @@ def main():
         send_sticker(CHANNEL, fid)
         print(f"Sent {label} for {today}")
         time.sleep(1)
+    if scheduled:
+        with open(MARKER, "w") as f:
+            f.write(today.isoformat())
     if failed:
         sys.exit(1)  # basmalah was sent; the red X on GitHub tells you the calendar pack is missing
 
