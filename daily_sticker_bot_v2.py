@@ -155,7 +155,15 @@ def main():
         if fid is None:
             failed = True
             continue
-        send_sticker(CHANNEL, fid)
+        try:
+            send_sticker(CHANNEL, fid)
+        except Exception as e:
+            if label != "special day":
+                raise
+            # Telegram refused the special sticker file: fall back to the normal calendar sticker
+            print(f"WARNING: special sticker failed ({e}); sending the normal calendar sticker instead")
+            p = pack_for(today)
+            send_sticker(CHANNEL, get_set(p["set"])[calendar_index(p, today)]["file_id"])
         print(f"Sent {label} for {today}")
         time.sleep(1)
     if scheduled:
