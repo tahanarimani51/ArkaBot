@@ -127,22 +127,33 @@ def stickers_for_day(d):
     return out
 
 
+def channels():
+    """CHANNEL may hold several targets separated by commas."""
+    return [c.strip() for c in CHANNEL.split(",") if c.strip()]
+
+
 def preflight():
-    """Check token and channel access without sending anything."""
+    """Check token and channel access without sending anything. Returns the usable channels."""
     me = requests.get(f"{API}/getMe", timeout=30)
     me.raise_for_status()
     bot = me.json()["result"]
     print(f"Token OK: @{bot['username']}")
-    ch = requests.get(f"{API}/getChat", params={"chat_id": CHANNEL}, timeout=30)
-    ch.raise_for_status()
-    print(f"Channel OK: {ch.json()['result'].get('title')}")
-    m = requests.get(f"{API}/getChatMember", params={"chat_id": CHANNEL, "user_id": bot["id"]}, timeout=30).json()
-    r = m.get("result", {})
-    print(f"Bot status in channel: {r.get('status')}, can_post_messages={r.get('can_post_messages')}")
+    ok = []
+    for c in channels():
+        try:
+            ch = requests.get(f"{API}/getChat", params={"chat_id": c}, timeout=30)
+            ch.raise_for_status()
+            m = requests.get(f"{API}/getChatMember", params={"chat_id": c, "user_id": bot["id"]}, timeout=30).json()
+            r = m.get("result", {})
+            print(f"Channel OK: {ch.json()['result'].get('title')} | bot={r.get('status')}, can_post={r.get('can_post_messages')}")
+            ok.append(c)
+        except Exception as e:
+            print(f"WARNING: cannot use channel {c}: {e}")
+    return ok
 
 
 def main():
-    preflight()
+    targets = preflight()
     if len(sys.argv) >= 2 and sys.argv[1] == "--test":
         if not TEST_CHAT:
             sys.exit("Set TEST_CHAT first.")
@@ -165,23 +176,29 @@ def main():
         if open(MARKER).read().strip() == today.isoformat():
             print(f"Already sent for {today}, nothing to do")
             return
-    failed = False
-    for label, fid in stickers_for_day(today):
-        if fid is None:
-            failed = True
-            continue
-        try:
-            send_sticker(CHANNEL, fid)
-        except Exception as e:
-            if label != "special day":
-                raise
-            # Telegram refused the special sticker file: fall back to the normal calendar sticker
-            print(f"WARNING: special sticker failed ({e}); sending the normal calendar sticker instead")
-            p = pack_for(today)
-            send_sticker(CHANNEL, get_set(p["set"])[calendar_index(p, today)]["file_id"])
-        print(f"Sent {label} for {today}")
-        time.sleep(1)
-    if scheduled:
+    failed = not targets
+    items = stickers_for_day(today)
+    for chan in targets:
+        for label, fid in items:
+            if fid is None:
+                failed = True
+                continue
+            try:
+                try:
+                    send_sticker(chan, fid)
+                except Exception as e:
+                    if label != "special day":
+                        raise
+                    # Telegram refused the special sticker file: fall back to the normal calendar sticker
+                    print(f"WARNING: special sticker failed ({e}); sending the normal calendar sticker instead")
+                    p = pack_for(today)
+                    send_sticker(chan, get_set(p["set"])[calendar_index(p, today)]["file_id"])
+                print(f"Sent {label} to {chan} for {today}")
+            except Exception as e:
+                print(f"ERROR sending {label} to {chan}: {e}")
+                failed = True
+            time.sleep(1)
+    if scheduled and targets:
         with open(MARKER, "w") as f:
             f.write(today.isoformat())
     if failed:
