@@ -8,6 +8,10 @@ on:
     - cron: "15 3 * * *"
     - cron: "0 4 * * *"
   workflow_dispatch:
+    inputs:
+      test_date:
+        description: "Optional: pretend today is this date (YYYY-MM-DD), for testing"
+        required: false
 
 permissions:
   contents: write
@@ -41,6 +45,7 @@ jobs:
         env:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHANNEL: ${{ secrets.CHANNEL }}
+          TEST_DATE: ${{ github.event.inputs.test_date }}
           SCHEDULED: ${{ github.event_name == 'schedule' && '1' || '0' }}
       - name: Save marker
         if: github.event_name == 'schedule' && always()

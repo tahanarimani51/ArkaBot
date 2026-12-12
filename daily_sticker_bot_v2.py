@@ -30,6 +30,11 @@ CALENDARS = [
     },
 ]
 
+# Special days: this local sticker file replaces the calendar sticker on that date.
+SPECIAL_DAYS = {
+    date(2026, 12, 21): os.path.join(os.path.dirname(os.path.abspath(__file__)), "stickers", "yalda.webp"),  # Yalda night
+}
+
 TOKEN = os.environ.get("BOT_TOKEN", "")
 CHANNEL = os.environ.get("CHANNEL", "")
 TEST_CHAT = os.environ.get("TEST_CHAT")
@@ -50,7 +55,11 @@ def get_set(name):
 
 
 def send_sticker(chat, file_id):
-    r = requests.post(f"{API}/sendSticker", data={"chat_id": chat, "sticker": file_id}, timeout=30)
+    if isinstance(file_id, str) and file_id.startswith("file:"):
+        with open(file_id[5:], "rb") as f:
+            r = requests.post(f"{API}/sendSticker", data={"chat_id": chat}, files={"sticker": f}, timeout=60)
+    else:
+        r = requests.post(f"{API}/sendSticker", data={"chat_id": chat, "sticker": file_id}, timeout=30)
     r.raise_for_status()
 
 
@@ -99,7 +108,9 @@ def stickers_for_day(d):
         out.append(("basmalah", basmalah[pick]["file_id"]))
     else:
         print(f"WARNING: basmalah pack has no sticker #{pick + 1}")
-    if has_calendar_sticker(d):
+    if d in SPECIAL_DAYS:
+        out.append(("special day", "file:" + SPECIAL_DAYS[d]))
+    elif has_calendar_sticker(d):
         p = pack_for(d)
         i = calendar_index(p, d)
         try:
@@ -132,6 +143,8 @@ def main():
         return
 
     today = datetime.now(TZ).date()
+    if os.environ.get("TEST_DATE") and os.environ.get("SCHEDULED") != "1":
+        today = date.fromisoformat(os.environ["TEST_DATE"])  # manual preview of another day
     scheduled = os.environ.get("SCHEDULED") == "1"
     if scheduled and os.path.exists(MARKER):
         if open(MARKER).read().strip() == today.isoformat():
