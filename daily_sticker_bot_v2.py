@@ -127,7 +127,22 @@ def stickers_for_day(d):
     return out
 
 
+def preflight():
+    """Check token and channel access without sending anything."""
+    me = requests.get(f"{API}/getMe", timeout=30)
+    me.raise_for_status()
+    bot = me.json()["result"]
+    print(f"Token OK: @{bot['username']}")
+    ch = requests.get(f"{API}/getChat", params={"chat_id": CHANNEL}, timeout=30)
+    ch.raise_for_status()
+    print(f"Channel OK: {ch.json()['result'].get('title')}")
+    m = requests.get(f"{API}/getChatMember", params={"chat_id": CHANNEL, "user_id": bot["id"]}, timeout=30).json()
+    r = m.get("result", {})
+    print(f"Bot status in channel: {r.get('status')}, can_post_messages={r.get('can_post_messages')}")
+
+
 def main():
+    preflight()
     if len(sys.argv) >= 2 and sys.argv[1] == "--test":
         if not TEST_CHAT:
             sys.exit("Set TEST_CHAT first.")
