@@ -35,6 +35,12 @@ SPECIAL_DAYS = {
     date(2026, 12, 21): os.path.join(os.path.dirname(os.path.abspath(__file__)), "stickers", "yalda.webp"),  # Yalda night
 }
 
+# Autumn-night theme for the last week of autumn: one file per date (stickers/autumn_night/YYYY-MM-DD.webp).
+_AN_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "stickers", "autumn_night")
+for _name in sorted(os.listdir(_AN_DIR)) if os.path.isdir(_AN_DIR) else []:
+    if _name.endswith(".webp"):
+        SPECIAL_DAYS[date.fromisoformat(_name[:-5])] = os.path.join(_AN_DIR, _name)
+
 TOKEN = os.environ.get("BOT_TOKEN", "")
 CHANNEL = os.environ.get("CHANNEL", "")
 TEST_CHAT = os.environ.get("TEST_CHAT")
