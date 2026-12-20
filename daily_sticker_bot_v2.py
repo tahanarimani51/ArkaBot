@@ -163,6 +163,8 @@ def upload_test(chat):
     """Private test: upload every special-day sticker to one chat, then delete the messages again."""
     ids = []
     for d, path in sorted(SPECIAL_DAYS.items()):
+        if os.environ.get("TEST_UPLOAD_ONLY") and os.environ["TEST_UPLOAD_ONLY"] not in path:
+            continue
         mid = send_sticker(chat, "file:" + path)  # raises if Telegram refuses the file
         print(f"Telegram accepted {path} (message {mid})")
         ids.append(mid)
