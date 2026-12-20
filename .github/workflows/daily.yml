@@ -12,6 +12,9 @@ on:
       test_date:
         description: "Optional: pretend today is this date (YYYY-MM-DD), for testing"
         required: false
+      test_upload_chat:
+        description: "Optional: numeric chat id. Uploads the special-day stickers there privately, then deletes them"
+        required: false
 
 permissions:
   contents: write
@@ -46,6 +49,7 @@ jobs:
           BOT_TOKEN: ${{ secrets.BOT_TOKEN }}
           CHANNEL: ${{ secrets.CHANNEL }}
           TEST_DATE: ${{ github.event.inputs.test_date }}
+          TEST_UPLOAD_CHAT: ${{ github.event.inputs.test_upload_chat }}
           SCHEDULED: ${{ github.event_name == 'schedule' && '1' || '0' }}
       - name: Save marker
         if: github.event_name == 'schedule' && always()

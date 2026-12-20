@@ -67,6 +67,7 @@ def send_sticker(chat, file_id):
     else:
         r = requests.post(f"{API}/sendSticker", data={"chat_id": chat, "sticker": file_id}, timeout=30)
     r.raise_for_status()
+    return r.json()["result"]["message_id"]
 
 
 def send_text(chat, text):
@@ -158,7 +159,23 @@ def preflight():
     return ok
 
 
+def upload_test(chat):
+    """Private test: upload every special-day sticker to one chat, then delete the messages again."""
+    ids = []
+    for d, path in sorted(SPECIAL_DAYS.items()):
+        mid = send_sticker(chat, "file:" + path)  # raises if Telegram refuses the file
+        print(f"Telegram accepted {path} (message {mid})")
+        ids.append(mid)
+    time.sleep(20)
+    for mid in ids:
+        r = requests.post(f"{API}/deleteMessage", data={"chat_id": chat, "message_id": mid}, timeout=30)
+        print(f"Deleted message {mid}: {r.json().get('ok')}")
+
+
 def main():
+    if os.environ.get("TEST_UPLOAD_CHAT") and os.environ.get("SCHEDULED") != "1":
+        upload_test(os.environ["TEST_UPLOAD_CHAT"])
+        return
     targets = preflight()
     if len(sys.argv) >= 2 and sys.argv[1] == "--test":
         if not TEST_CHAT:
