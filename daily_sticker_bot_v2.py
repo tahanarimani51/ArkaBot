@@ -169,6 +169,9 @@ def upload_test(chat):
         mid = send_sticker(chat, "file:" + path)  # raises if Telegram refuses the file
         print(f"Telegram accepted {path} (message {mid})")
         ids.append(mid)
+    if os.environ.get("TEST_UPLOAD_KEEP"):
+        print("Kept messages (no delete)")
+        return
     time.sleep(20)
     for mid in ids:
         r = requests.post(f"{API}/deleteMessage", data={"chat_id": chat, "message_id": mid}, timeout=30)
