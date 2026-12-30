@@ -163,6 +163,13 @@ def preflight():
 def upload_test(chat):
     """Private test: upload every special-day sticker to one chat, then delete the messages again."""
     ids = []
+    extra = os.environ.get("TEST_UPLOAD_FILES")
+    if extra:  # comma-separated files to preview, sent in order
+        for f in extra.split(","):
+            mid = send_sticker(chat, "file:" + os.path.join(os.path.dirname(os.path.abspath(__file__)), f.strip()))
+            print(f"Telegram accepted {f} (message {mid})")
+        print("Kept messages (preview)")
+        return
     for d, path in sorted(SPECIAL_DAYS.items()):
         if os.environ.get("TEST_UPLOAD_ONLY") and os.environ["TEST_UPLOAD_ONLY"] not in path:
             continue
