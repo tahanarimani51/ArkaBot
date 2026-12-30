@@ -33,6 +33,7 @@ CALENDARS = [
 # Special days: this local sticker file replaces the calendar sticker on that date.
 SPECIAL_DAYS = {
     date(2026, 12, 21): os.path.join(os.path.dirname(os.path.abspath(__file__)), "stickers", "yalda.webp"),  # Yalda night
+    date(2026, 12, 31): os.path.join(os.path.dirname(os.path.abspath(__file__)), "stickers", "newyear_eve.webp"),  # 10 Dey, Christmas-style theme
 }
 
 # Autumn-night theme for the last week of autumn: one file per date (stickers/autumn_night/YYYY-MM-DD.webp).
